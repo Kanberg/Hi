@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Python 3.14 Editor - Instant Preview</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.51.0/min/vs/loader.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.27.4/full/pyodide.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); height: 100vh; display: flex; flex-direction: column; }
+        .header { background: rgba(0,0,0,0.1); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; backdrop-filter: blur(10px); }
+        .title { color: white; font-size: 1.5em; font-weight: bold; }
+        .controls button { background: #4CAF50; color: white; border: none; padding: 8px 16px; margin-left: 10px; border-radius: 5px; cursor: pointer; font-weight: bold; transition: all 0.3s; }
+        .controls button:hover { background: #45a049; transform: scale(1.05); }
+        .controls button:disabled { background: #666; cursor: not-allowed; transform: none; }
+        #theme-toggle { background: #ff9800; }
+        #theme-toggle:hover { background: #f57c00; }
+        .container { flex: 1; display: flex; height: calc(100vh - 60px); }
+        .editor-panel { flex: 1; position: relative; border-right: 1px solid rgba(255,255,255,0.2); }
+        .preview-panel { flex: 1; background: #1e1e1e; color: #d4d4d4; padding: 20px; overflow-y: auto; font-family: 'Courier New', monospace; font-size: 14px; white-space: pre-wrap; line-height: 1.4; }
+        .monaco-editor { height: 100% !important; min-height: 400px; }
+        .status { position: absolute; bottom: 10px; left: 20px; color: #ccc; font-size: 0.9em; }
+        body.light { background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); }
+        body.light .header { background: rgba(255,255,255,0.9); }
+        body.light .preview-panel { background: #f8f9fa; color: #333; border-top: 1px solid #dee2e6; }
+        @media (max-width: 768px) { .container { flex-direction: column; } .editor-panel { height: 50vh; } .preview-panel { height: 50vh; flex: none; } }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="title">Python Editor (Pyodide ~3.12+)</div>
+        <div class="controls">
+            <button id="run-btn">Run (Ctrl+Enter)</button>
+            <button id="clear-btn">Clear Output</button>
+            <button id="theme-toggle">🌙 Dark</button>
+        </div>
+    </div>
+    <div class="container">
+        <div class="editor-panel">
+            <div id="editor"></div>
+            <div class="status" id="status">Loading Pyodide...</div>
+        </div>
+        <div class="preview-panel" id="preview"></div>
+    </div>
+
+    <script>
+        let pyodide;
+        let editor;
+        const status = document.getElementById('status');
+        const preview = document.getElementById('preview');
+        const runBtn = document.getElementById('run-btn');
+        const clearBtn = document.getElementById('clear-btn');
+        const themeToggle = document.getElementById('theme-toggle');
+        let isDark = true;
+
+        async function loadPyodide() {
+            status.textContent = 'Loading Pyodide...';
+            pyodide = await loadPyodide({
+                indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.27.4/full/',
+                stdin: () => { throw new Error('No stdin support'); }
+            });
+            status.textContent = `Ready! Python ${await pyodide.runPythonAsync('import sys; sys.version')}`;
+            runBtn.disabled = false;
+        }
+
+        function initEditor() {
+            require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.51.0/min/vs' } });
+            require(['vs/editor/editor.main'], () => {
+                editor = monaco.editor.create(document.getElementById('editor'), {
+                    value: '# Write Python code here
+print("Hello from Python!")
+for i in range(5):
+    print(f"Count: {i}")
+',
+                    language: 'python',
+                    theme: 'vs-dark',
+                    automaticLayout: true,
+                    minimap: { enabled: false },
+                    fontSize: 14,
+                    padding: { top: 10 }
+                });
+            });
+        }
+
+        async function runCode() {
+            if (!pyodide || !editor) return;
+            runBtn.disabled = true;
+            preview.textContent = '';
+            status.textContent = 'Executing...';
+            try {
+                const code = editor.getValue();
+                await pyodide.runPythonAsync(code);
+                const output = pyodide.globals.get('__stdout__')?.toString() || 'No output';
+                preview.textContent = output;
+            } catch (error) {
+                preview.textContent = `Error: ${error.message}
+
+${error.stack || ''}`;
+                preview.style.color = '#f44336';
+            } finally {
+                status.textContent = 'Ready!';
+                runBtn.disabled = false;
+                preview.style.color = '#d4d4d4';
+            }
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                runCode();
+            }
+        });
+
+        clearBtn.onclick = () => preview.textContent = '';
+        themeToggle.onclick = () => {
+            isDark = !isDark;
+            document.body.classList.toggle('light', !isDark);
+            themeToggle.textContent = isDark ? '🌙 Dark' : '☀️ Light';
+            const theme = isDark ? 'vs-dark' : 'vs-light';
+            if (editor) monaco.editor.setTheme(theme);
+        };
+
+        loadPyodide();
+        initEditor();
+    </script>
+</body>
+</html>
